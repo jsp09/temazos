@@ -406,13 +406,16 @@ function mbAccept(y){S.game.mbDone=true;fixYear(y)}
 function mbReject(){const G=G_();G.mbDone=true;shareFix(G.card,G.card.y);save();render()}
 
 /* ---------- YOUTUBE (reproductor escondido) ---------- */
-let YTP=null,YTREADY=false;const YTC={};
+let YTP=null,YTREADY=false,YTWAIT=false,YTCUED=null;const YTC={};
+const ytOff=()=>S.startAt==='rand'?30+Math.floor(Math.random()*31):(+S.startAt||0);
+// Deja el vídeo cargado mientras se sacan las cartas, para que al pulsar Escuchar suene enseguida
+function ytCue(c){const v=YTC[docId(c)];if(!v||!YTP||!YTREADY||YTCUED===v)return;try{YTP.cueVideoById({videoId:v,startSeconds:ytOff()});YTCUED=v}catch(e){}}
 const useYT=()=>PREMIUM&&S.src==='youtube';
 const useDZ=()=>PREMIUM&&S.src==='deezer';
 const musicOn=()=>useYT()||useDZ()||!!(typeof SP!=='undefined'&&SP.tok);
 function ytLoad(){if(typeof document==='undefined'||document.getElementById('ytapi'))return;
   window.onYouTubeIframeAPIReady=()=>{YTP=new YT.Player('ytbox',{width:200,height:113,playerVars:{playsinline:1,controls:0,disablekb:1,rel:0},
-    events:{onReady:()=>{YTREADY=true},onError:e=>{const G=S.game;if(G&&G.card){delete YTC[docId(G.card)];dzPlay(G.card)}}}})};
+    events:{onReady:()=>{YTREADY=true;const G=S.game;if(G&&G.card&&YTC[docId(G.card)])ytCue(G.card)},onStateChange:e=>{if(e.data===1){if(YTWAIT){YTWAIT=false;msg('Sonando (YouTube)','sphint')}startTimer()}else if(e.data===2||e.data===3)timerPause()},onError:e=>{const G=S.game;if(G&&G.card){delete YTC[docId(G.card)];dzPlay(G.card)}}}})};
   const s=document.createElement('script');s.id='ytapi';s.src='https://www.youtube.com/iframe_api';document.head.appendChild(s)}
 const YTKEY='AIzaSyDr84K3-ifvlRzxNMmDAWEkVOu64w4zf4c';// clave de la API de YouTube (limitada a la web del juego)
 let YTWHY='';
@@ -432,7 +435,7 @@ async function ytId(c){if(!c)return null;const k=docId(c);if(YTC[k])return YTC[k
   v=await ytSearch(c);
   if(v){YTC[k]=v;fbSet('yt',k,{v:{stringValue:v},t:{integerValue:String(Date.now())}})}
   return v}
-function prefetch(c){if(!c)return;mbCheck(c);if(useDZ())dzFind(c);else if(useYT())ytId(c).then(v=>{if(!v)dzFind(c)})}
+function prefetch(c){if(!c)return;mbCheck(c);if(useDZ())dzFind(c);else if(useYT())ytId(c).then(v=>{if(!v)dzFind(c);else{const G=S.game;if(G&&G.card===c)ytCue(c)}})}
 /* ---------- DEEZER: fragmento de 30 s cuando no hay vídeo ---------- */
 let CUR='yt',DZA=null;const DZC={};
 const SILENT='data:audio/mp3;base64,SUQzBAAAAAAAI1RTU0UAAAAPAAADTGF2ZjU4LjI5LjEwMAAAAAAAAAAAAAAA//tQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAASW5mbwAAAA8AAAACAAABhgC7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7//////////////////////////////////////////////////////////////////8AAAAATGF2YzU4LjU0AAAAAAAAAAAAAAAAJAAAAAAAAAAAAYYoRBqpAAAAAAD/+xDEAAPAAAGkAAAAIAAANIAAAARMQU1FMy4xMDBVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV';
@@ -450,18 +453,18 @@ async function dzFind(c){const k=docId(c);if(k in DZC)return DZC[k];
 async function dzPlay(c,direct){msg(direct?'Cargando…':'No hay vídeo'+(YTWHY?' ('+YTWHY+')':'')+', buscando un fragmento en Deezer…','sphint');
   const id=await dzFind(c);if(!id){msg(direct?'No encuentro esta canción en Deezer. Sáltala.':'No encuentro esta canción ni en YouTube ni en Deezer'+(YTWHY?' ('+YTWHY+')':'')+'. Sáltala.','sphint');return}
   try{const j=await jsonp('https://api.deezer.com/track/'+id);if(!j.preview)throw 0;
-    if(YTP&&YTREADY)YTP.stopVideo();CUR='dz';const a=dzEl();a.src=j.preview;await a.play();CUR='dz';
-    SP.started=true;SP.paused=false;render();msg(direct?'Sonando un fragmento de 30 s':'Sonando un fragmento de 30 s (Deezer)'+(YTWHY?'. Sin vídeo: '+YTWHY:''),'sphint');startTimer()}
+    if(YTP&&YTREADY)YTP.stopVideo();CUR='dz';const a=dzEl();a.src=j.preview;a.onplaying=()=>startTimer();a.onwaiting=()=>timerPause();a.onpause=()=>timerPause();await a.play();CUR='dz';
+    SP.started=true;SP.paused=false;render();msg(direct?'Sonando un fragmento de 30 s':'Sonando un fragmento de 30 s (Deezer)'+(YTWHY?'. Sin vídeo: '+YTWHY:''),'sphint')}
   catch(e){msg('Deezer no ha podido poner esta canción. Sáltala.','sphint')}}
 function ytPlay(){const c=S.game.card,k=docId(c);unlockAudio();dzPrime();if(DZA&&DZA.src!==SILENT)DZA.pause();CUR='yt';
   if(!YTREADY){msg('Cargando el reproductor, vuelve a pulsar en un momento','sphint');ytLoad();return}
-  const go=v=>{const off=S.startAt==='rand'?30+Math.floor(Math.random()*31):(+S.startAt||0);YTP.loadVideoById({videoId:v,startSeconds:off});SP.started=true;SP.paused=false;render();msg('Sonando (YouTube)','sphint');startTimer()};
+  const go=v=>{const off=ytOff();YTWAIT=true;if(YTCUED===v){YTP.seekTo(off,true);YTP.playVideo()}else YTP.loadVideoById({videoId:v,startSeconds:off});YTCUED=v;SP.started=true;SP.paused=false;render();msg('Cargando…','sphint')};
   if(YTC[k])return go(YTC[k]);
   msg('Buscando la canción…','sphint');ytId(c).then(v=>v?go(v):dzPlay(c))}
 function ytPause(){if(CUR==='dz'){if(DZA)DZA.pause()}else if(YTP&&YTREADY)YTP.pauseVideo();SP.paused=true;render()}
 function ytResume(){if(CUR==='dz'){if(DZA)DZA.play().catch(()=>{})}else if(YTP&&YTREADY)YTP.playVideo();SP.paused=false;render()}
-function mPlay(){if(useDZ()){unlockAudio();dzPrime();dzPlay(S.game.card,true)}else useYT()?ytPlay():spPlay()}
-function mToggle(){(useYT()||useDZ())?(SP.paused?ytResume():ytPause()):spToggle()}
+function mPlay(){if(SP.started)timerPause();if(useDZ()){unlockAudio();dzPrime();dzPlay(S.game.card,true)}else useYT()?ytPlay():spPlay()}
+function mToggle(){if(!SP.paused)timerPause();(useYT()||useDZ())?(SP.paused?ytResume():ytPause()):spToggle()}
 function mPause(){if(useYT()||useDZ())ytPause();else if(SP.tok)spPause()}
 function mStop(){if(useYT()||useDZ()){if(YTP&&YTREADY)YTP.stopVideo();if(DZA)DZA.pause()}else if(SP.tok)hardPause().catch(()=>{})}
 
@@ -500,7 +503,7 @@ function beginTurn(){
   if(P.diff==='rand'){if(!P.bag||!P.bag.length)P.bag=shuffle(['normal','normal','normal','normal','medium','medium','medium','pro','pro','expert']);G.diff=P.bag.pop()}
   else G.diff=P.diff||'normal';
   P.lastDiff=G.diff;G.stealNamed={};if(typeof SP!=='undefined'){SP.started=false;SP.paused=false;SP.wake=false}
-  G.sel=null;G.steals=[];G.stealing=null;G.phase='guess';G.res=null;G.bonus=false;G.chk={};G.editing=false;stopTimer();
+  G.sel=null;G.steals=[];G.stealing=null;G.phase='guess';G.res=null;G.bonus=false;G.chk={};G.editing=false;resetTimer();
   G.needDecade=G.diff==='expert'&&S.expertDecade!==false;G.mbDone=false;prefetch(G.card);
 }
 const levelOf=(G,p)=>{const d=G.players[p].diff||'normal';return d==='rand'?(G.players[p].lastDiff||'normal'):d};
@@ -509,14 +512,20 @@ const stealReqTxt=l=>l==='medium'?'dijo artista o título':'dijo artista y títu
 function stealWinner(G){const r=G.res;if(!r||r.okActive||r.bought)return null;return (r.cands||[]).find(p=>qualifies(G,p))??null}
 function gapLabel(tl,i){return i==0?'Antes de '+tl[0].y:i==tl.length?'Después de '+tl[i-1].y:'Entre '+tl[i-1].y+' y '+tl[i].y}
 /* --- timer --- */
-let TIMER=null,TEND=0,AC=null,BEEPED=false;
+let TIMER=null,TEND=0,AC=null,BEEPED=false,TUSED=false,TPAUSED=false,TLEFT=0;
 function unlockAudio(){try{AC=AC||new (window.AudioContext||window.webkitAudioContext)();if(AC.state==='suspended')AC.resume()}catch(e){}}
 function beep(){try{if(!AC)return;[0,0.25,0.5].forEach(t=>{const o=AC.createOscillator(),g=AC.createGain();o.frequency.value=t<0.5?660:990;g.gain.value=0.25;o.connect(g);g.connect(AC.destination);o.start(AC.currentTime+t);o.stop(AC.currentTime+t+0.18)})}catch(e){}}
-function startTimer(){if(!S.timer||TIMER)return;unlockAudio();TEND=Date.now()+S.timer*1000;BEEPED=false;TIMER=setInterval(tick,250);tick()}
+function startTimer(){if(!S.timer||TIMER)return;if(TPAUSED){TPAUSED=false;TEND=Date.now()+TLEFT;TIMER=setInterval(tick,250);tick();return}if(TUSED)return;TUSED=true;unlockAudio();TEND=Date.now()+S.timer*1000;BEEPED=false;TIMER=setInterval(tick,250);tick()}
 function stopTimer(){if(TIMER){clearInterval(TIMER);TIMER=null}}
+// Nueva canción: el temporizador vuelve a estar disponible (al volver a escuchar la misma, no)
+function resetTimer(){stopTimer();TUSED=false;TPAUSED=false}
+// La música se para o se vuelve a cargar: el temporizador se queda quieto hasta que vuelva a sonar
+function timerPause(){if(TIMER){TLEFT=Math.max(0,TEND-Date.now());clearInterval(TIMER);TIMER=null;TPAUSED=TLEFT>0}}
+// La jugada ya está resuelta: el temporizador deja de contar y no vuelve a arrancar con esta canción
+function timerDone(){stopTimer();TPAUSED=false;TUSED=true}
 function tick(){const e=document.getElementById('timer');const left=Math.max(0,Math.ceil((TEND-Date.now())/1000));
   if(e){e.textContent=left?`${left} s`:'¡Tiempo!';e.className='timer'+(left<=5?' hot':'')}
-  if(!left){if(!BEEPED){BEEPED=true;beep();mPause()}stopTimer()}}
+  if(!left){stopTimer();TPAUSED=false;if(!BEEPED){BEEPED=true;beep();mPause()}}}
 function onPlayLink(){unlockAudio();startTimer()}
 /* --- render --- */
 const ICO={
@@ -573,7 +582,7 @@ function renderGame(){
         <span class="hint" id="sphint">${useYT()||useDZ()?'Suena aquí sin enseñar el título':'Suena en tu Spotify sin enseñar el título'}${S.startAt?', desde el segundo '+(S.startAt==='rand'?'30 a 60':S.startAt):''}</span>`
         :`<div class="mbtns"><a class="btn orange" href="${playUrl(c)}" target="_blank" rel="noopener" onclick="onPlayLink()">${ICO.play}Escuchar en Spotify</a></div>
         <span class="hint">Que la ponga otro jugador sin enseñar la pantalla y vuelva aquí</span>`}
-        ${S.timer?`<div id="timer" class="timer">${TIMER?'':`<button class="btn sm" onclick="startTimer()">${ICO.clock}Empezar ${S.timer} s</button>`}</div>`:''}
+        ${S.timer?`<div id="timer" class="timer">${TIMER?'':TPAUSED?`<span class="timer">${Math.ceil(TLEFT/1000)} s, en pausa</span>`:TUSED?'<span class="timer hot">¡Tiempo!</span>':`<button class="btn sm" onclick="startTimer()">${ICO.clock}Empezar ${S.timer} s</button>`}</div>`:''}
       </div>
     </div>
     <button class="btn big" ${G.sel==null?'disabled':''} onclick="confirmPos()">Confirmar posición</button>
@@ -649,8 +658,8 @@ function pickDecade(d){snap();const G=G_();const used=new Set([...G.shared,...G.
   const DK=deckOf(G);let i=DK.findIndex(x=>decOf(x.y)===d);let c;
   if(i>=0)c=DK.splice(i,1)[0];else{const opts=shuffle(pool().filter(x=>decOf(x.y)===d&&!used.has(ck(x))));c=opts[0]}
   if(c&&G.gm==='battle'&&eraOf(c.y)!==G.players[G.turn].era){const o=DK.find(x=>decOf(x.y)===d);c=null}
-  if(c){DK.push(G.card);G.card=c;prefetch(c)}G.needDecade=false;save();render()}
-function confirmPos(){snap();stopTimer();S.game.phase='steal';save();render()}
+  if(c){DK.push(G.card);G.card=c;prefetch(c);resetTimer()}G.needDecade=false;save();render()}
+function confirmPos(){snap();timerDone();S.game.phase='steal';save();render()}
 function addSteal(i){snap();const G=G_();G.players[G.stealing].tokens--;G.steals.push({p:G.stealing,gap:i});G.stealing=null;save();render()}
 function reveal(){
   snap();const G=G_(),tl=tlOf(G),c=G.card,y=c.y,P=G.players[G.turn];
@@ -665,7 +674,7 @@ function reveal(){
   save();render();
 }
 function buyCard(){
-  snap();stopTimer();const G=G_(),P=G.players[G.turn],tl=tlOf(G),c=G.card;
+  snap();timerDone();const G=G_(),P=G.players[G.turn],tl=tlOf(G),c=G.card;
   P.tokens-=3;P.st.bought++;c.o=G.turn;c.lv='buy';insertSorted(tl,c);if(G.mode==='shared')P.won++;
   G.res={okActive:true,where:G.turn,card:c,refunded:[],bought:true};G.phase='reveal';
   if(S.autoPause!==false)mPause();
@@ -685,7 +694,7 @@ function fixYear(v){
   [G.shared,...G.players.map(p=>p.tl)].forEach(tl=>{let hit=false;tl.forEach(x=>{if(ck(x)===k){x.y=v;hit=true}});if(hit)tl.sort((a,b)=>a.y-b.y)});
   G.editing=false;save();render();
 }
-function skip(){snap();const G=G_();G.players[G.turn].tokens--;drawCard();G.sel=null;stopTimer();save();render()}
+function skip(){snap();const G=G_();G.players[G.turn].tokens--;drawCard();G.sel=null;resetTimer();if(typeof SP!=='undefined'){SP.started=false;SP.paused=false}save();render()}
 function drawCard(){const G=G_();
   if(!deckOf(G).length){const used=new Set([...G.shared,...G.players.flatMap(p=>p.tl)].map(ck));const fresh=shuffle(pool().filter(c=>!used.has(ck(c))&&(G.gm!=='battle'||eraOf(c.y)===G.players[G.turn].era)));
     if(G.gm==='battle')G.decks[G.players[G.turn].era]=fresh;else G.deck=fresh}
@@ -733,7 +742,7 @@ function startBingo(){
   S.game={gm:'bingo',n:N,side:S.side==='B'?'B':'A',players,deck,turn:0,card:deck.pop(),phase:'spin',cat:null,rot:0,marked:{},rm:null,final:null,winner:null};
   bNewTurn();S.screen='bingo';save();render();
 }
-function bNewTurn(){const G=G_();G.phase='spin';G.cat=null;G.marked={};G.rm=null;stopTimer();if(typeof SP!=='undefined'){SP.started=false;SP.paused=false;SP.wake=false}}
+function bNewTurn(){const G=G_();G.phase='spin';G.cat=null;G.marked={};G.rm=null;resetTimer();if(typeof SP!=='undefined'){SP.started=false;SP.paused=false;SP.wake=false}}
 function bSpin(){
   unlockAudio();snap();const G=G_();if(G.spinning)return;const i=Math.random()*5|0;
   G.cat=i;G.spinning=true;const base=G.rot||0;G.rot0=base;G.rot=base+360*5+((360-(i*72+36))-(base%360)+360)%360;
@@ -741,7 +750,7 @@ function bSpin(){
   requestAnimationFrame(()=>requestAnimationFrame(()=>{const w=document.getElementById('wheel');if(w)w.style.transform=`rotate(${G.rot}deg)`}));
   setTimeout(()=>{G.spinning=false;G.phase='listen';save();render()},2800);
 }
-function bReveal(){snap();stopTimer();const G=G_();G.phase='reveal';if(S.autoPause!==false)mPause();save();render()}
+function bReveal(){snap();timerDone();const G=G_();G.phase='reveal';if(S.autoPause!==false)mPause();save();render()}
 function bAnswer(G){const c=G.card,y=c.y,k=bcats(G)[G.cat].k;
   return {group:`${esc(c.a)}. Decidid vosotros si es grupo o solista`,pre2000:y<2000?`Sí, es de ${y}`:`No, es de ${y}`,decade:`Los ${y<2000?String(decOf(y)).slice(2):decOf(y)}, es de ${y}`,
     y4:`${y}. Vale de ${y-4} a ${y+4}`,y2:`${y}. Vale de ${y-2} a ${y+2}`,y3:`${y}. Vale de ${y-3} a ${y+3}`,title:esc(c.t),exact:String(y),artist:esc(c.a)}[k]}
@@ -787,7 +796,7 @@ function renderBingo(){
       <span class="minst">Todos escriben su respuesta antes de que acabe el tiempo</span>
       ${musicOn()?`<div class="mbtns"><button class="btn orange" onclick="mPlay()">${SP.started?ICO.restart+'Desde el inicio':ICO.play+'Escuchar'}</button>${SP.started?`<button class="sq" aria-label="${SP.paused?'Seguir':'Pausa'}" onclick="mToggle()">${SP.paused?ICO.play:ICO.pause}</button>`:''}</div>${SP.wake?`<a class="btn ghost" style="margin-top:8px;text-decoration:none;display:flex;justify-content:center" href="${S.atajo?WAKEURL():'spotify:'}" onclick="WAKEPEND=true">${S.atajo?'Despertar Spotify':'Abrir Spotify'}</a>`:''}<span class="hint" id="sphint"></span>`
       :`<div class="mbtns"><a class="btn orange" href="${playUrl(c)}" target="_blank" rel="noopener" onclick="onPlayLink()">${ICO.play}Escuchar en Spotify</a></div><span class="hint">Que la ponga otro jugador sin enseñar la pantalla</span>`}
-      ${S.timer?`<div id="timer" class="timer">${TIMER?'':`<button class="btn sm" onclick="startTimer()">${ICO.clock}Empezar ${S.timer} s</button>`}</div>`:''}
+      ${S.timer?`<div id="timer" class="timer">${TIMER?'':TPAUSED?`<span class="timer">${Math.ceil(TLEFT/1000)} s, en pausa</span>`:TUSED?'<span class="timer hot">¡Tiempo!</span>':`<button class="btn sm" onclick="startTimer()">${ICO.clock}Empezar ${S.timer} s</button>`}</div>`:''}
     </div></div>
     <button class="btn big pink" onclick="bReveal()">Revelar canción</button>`;
   else{
@@ -943,7 +952,7 @@ async function spResume(){try{
   const r=SP.pos!=null&&SP.posId?await api('/me/player/play'+dq,{method:'PUT',body:JSON.stringify({uris:['spotify:track:'+SP.posId],position_ms:SP.pos})}):await api('/me/player/play'+dq,{method:'PUT'});
   SP.paused=false;
   if(!(r.ok||r.status===204)){const j=await r.json().catch(()=>({}));msg('No se pudo continuar: '+((j.error&&j.error.message)||r.status),'sphint')}
-  else{SP.pos=null;msg('Sonando…','sphint')}render()}catch(e){msg(e.message,'sphint')}}
+  else{SP.pos=null;msg('Sonando…','sphint');startTimer()}render()}catch(e){msg(e.message,'sphint')}}
 function spToggle(){return SP.paused?spResume():spPause()}
 async function spDevices(){
   try{const d=await (await api('/me/player/devices')).json();const L=d.devices||[];
