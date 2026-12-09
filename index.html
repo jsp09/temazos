@@ -420,7 +420,9 @@ async function ytSearch(c){if(!YTKEY){YTWHY='falta la clave de YouTube';return n
   const a=String(c.a).split(/,| feat\.? | ft\. | & /i)[0].trim(),t=String(c.t).replace(/\s*[\(\[].*?[\)\]]/g,'').split(' - ')[0].trim();
   try{const r=await fetch('https://www.googleapis.com/youtube/v3/search?'+new URLSearchParams({part:'snippet',type:'video',maxResults:'6',videoEmbeddable:'true',q:a+' '+t,key:YTKEY}));
     const j=await r.json();if(!r.ok){YTWHY='YouTube: '+((j.error&&j.error.message)||r.status);return null}
-    const L=(j.items||[]).map(x=>({v:x.id.videoId,ti:nrm(x.snippet.title),ch:nrm(x.snippet.channelTitle)}));
+    const dec=s=>String(s).replace(/&amp;/g,'&').replace(/&#39;|&apos;/g,"'").replace(/&quot;/g,'"');
+    const full=s=>dec(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]/g,'');
+    const L=(j.items||[]).map(x=>({v:x.id.videoId,ti:full(x.snippet.title),ch:full(x.snippet.channelTitle)}));
     const T=nrm(t),A=nrm(a);
     const hit=L.find(x=>x.ti.includes(T)&&(x.ch.includes(A)||x.ch.endsWith('topic')))||L.find(x=>x.ti.includes(T)&&x.ti.includes(A.slice(0,6)))||L.find(x=>x.ti.includes(T))||null;
     if(!hit)YTWHY='YouTube no da un resultado que encaje';return hit&&hit.v}catch(e){YTWHY='YouTube: error de red';return null}}
@@ -453,7 +455,7 @@ async function dzPlay(c,direct){msg(direct?'Cargando…':'No hay vídeo'+(YTWHY?
   catch(e){msg('Deezer no ha podido poner esta canción. Sáltala.','sphint')}}
 function ytPlay(){const c=S.game.card,k=docId(c);unlockAudio();dzPrime();if(DZA&&DZA.src!==SILENT)DZA.pause();CUR='yt';
   if(!YTREADY){msg('Cargando el reproductor, vuelve a pulsar en un momento','sphint');ytLoad();return}
-  const go=v=>{const off=S.startAt==='rand'?30+Math.floor(Math.random()*31):(+S.startAt||0);YTP.loadVideoById({videoId:v,startSeconds:off});SP.started=true;SP.paused=false;render();msg('Sonando…','sphint');startTimer()};
+  const go=v=>{const off=S.startAt==='rand'?30+Math.floor(Math.random()*31):(+S.startAt||0);YTP.loadVideoById({videoId:v,startSeconds:off});SP.started=true;SP.paused=false;render();msg('Sonando (YouTube)','sphint');startTimer()};
   if(YTC[k])return go(YTC[k]);
   msg('Buscando la canción…','sphint');ytId(c).then(v=>v?go(v):dzPlay(c))}
 function ytPause(){if(CUR==='dz'){if(DZA)DZA.pause()}else if(YTP&&YTREADY)YTP.pauseVideo();SP.paused=true;render()}
