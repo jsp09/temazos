@@ -371,7 +371,7 @@ async function addList(name,rows){
   const falta=out.filter(x=>!x[2]);
   for(let i=0;i<falta.length;i++){msg(`${out.length} canciones. Buscando el año de las que no lo traen: ${i+1} de ${falta.length}…`,'imsg');
     try{const y=await mbYear(falta[i][0],falta[i][1]);if(y)falta[i][2]=y}catch(e){}
-    if(i%5===4||i===falta.length-1){save()}await new Promise(r=>setTimeout(r,1100))}
+    if(i%5===4||i===falta.length-1){save()}}
   save();render();const sin=out.filter(x=>!x[2]).length;
   const nc=n=>n+(n===1?' canción':' canciones');msg(`Listo: ${nc(out.length-sin)} con año${sin?`. ${sin===1?'Una sin año':sin+' sin año'}: ponlo con "Poner años que faltan"`:''}.`,'imsg');
 }
@@ -448,26 +448,27 @@ const nrm=s=>String(s).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').rep
 async function mbYear(a0,t0){
   const a=String(a0).split(/,| feat\.? | ft\. | & | y /i)[0].trim(),t=String(t0).replace(/\s*[\(\[].*?[\)\]]/g,'').split(' - ')[0].trim();
   const q=`recording:"${t.replace(/"/g,'')}" AND artist:"${a.replace(/"/g,'')}"`;
-  const j=await fetch('https://musicbrainz.org/ws/2/recording?fmt=json&limit=25&query='+encodeURIComponent(q)).then(r=>r.json());
-  let best=null;(j.recordings||[]).forEach(r=>{
-    if((r.score||0)<80||nrm(r.title)!==nrm(t))return;
-    if(/live|directo|demo|remix|acoustic|acústic|karaoke|instrumental/i.test(r.disambiguation||''))return;
-    const ac=(r['artist-credit']||[]).map(x=>x.name).join(' ');if(!nrm(ac).includes(nrm(a)))return;
-    const y=parseInt(String(r['first-release-date']||'').slice(0,4));if(y>1900&&(!best||y<best))best=y});
+  return mbQuery(q,a,t)}
+// MusicBrainz admite una consulta por segundo: las ponemos en cola y, si contesta "ocupado" (503), reintentamos
+let MBQ=Promise.resolve();
+function mbFetch(url){const run=MBQ.then(async()=>{for(let i=0;i<3;i++){const r=await fetch(url,{headers:{Accept:'application/json'}});
+    if(r.status===503){await new Promise(x=>setTimeout(x,1500*(i+1)));continue}
+    await new Promise(x=>setTimeout(x,1100));if(!r.ok)throw new Error('MusicBrainz '+r.status);return r.json()}throw new Error('MusicBrainz ocupado')});
+  MBQ=run.catch(()=>{});return run}
+async function mbQuery(q,a,t){
+  const j=await mbFetch('https://musicbrainz.org/ws/2/recording?fmt=json&limit=40&query='+encodeURIComponent(q));
+  let best=null;const A=nrm(a),T=nrm(t);(j.recordings||[]).forEach(r=>{
+    if((r.score||0)<70)return;const rt=nrm(r.title);if(rt!==T&&!rt.startsWith(T))return;
+    if(/live|directo|demo|acoustic|acústic|karaoke|instrumental/i.test((r.disambiguation||'')+' '+(r.title||'')))return;
+    const ac=nrm((r['artist-credit']||[]).map(x=>x.name||(x.artist&&x.artist.name)||'').join(' '));if(!ac.includes(A))return;
+    const ds=[r['first-release-date'],...((r.releases||[]).map(x=>x.date))].map(d=>parseInt(String(d||'').slice(0,4))).filter(y=>y>1900);
+    ds.forEach(y=>{if(!best||y<best)best=y})});
   return best}
 async function mbCheck(c){
   if(!PREMIUM||!c||typeof fetch!=='function')return;const k=docId(c);if(k in MBC||GFIX[k])return;MBC[k]='pend';
-  try{const a=String(c.a).split(/,| feat\.? | ft\. | & | y /i)[0].trim(),t=String(c.t).replace(/\s*[\(\[].*?[\)\]]/g,'').split(' - ')[0].trim();
-    const q=`recording:"${t.replace(/"/g,'')}" AND artist:"${a.replace(/"/g,'')}"`;
-    const j=await fetch('https://musicbrainz.org/ws/2/recording?fmt=json&limit=25&query='+encodeURIComponent(q)).then(r=>r.json());
-    let best=null;(j.recordings||[]).forEach(r=>{
-      if((r.score||0)<80||nrm(r.title)!==nrm(t))return;
-      if(/live|directo|demo|remix|acoustic|acústic|karaoke|instrumental/i.test(r.disambiguation||''))return;
-      const ac=(r['artist-credit']||[]).map(x=>x.name).join(' ');if(!nrm(ac).includes(nrm(a)))return;
-      const y=parseInt(String(r['first-release-date']||'').slice(0,4));if(y>1900&&(!best||y<best))best=y});
-    MBC[k]=best||'nada';
-    const G=S.game;if(G&&G.phase==='reveal'&&G.card&&docId(G.card)===k)render();
-  }catch(e){MBC[k]='err'}}
+  let st;try{const y=await mbYear(c.a,c.t);st=y||'nada'}catch(e){st='err';setTimeout(()=>{if(MBC[k]==='err')delete MBC[k]},60000)}
+  MBC[k]=st;const G=S.game;if(G&&G.phase==='reveal'&&G.card&&docId(G.card)===k)render();
+}
 function mbAccept(y){S.game.mbDone=true;fixYear(y)}
 function mbReject(){const G=G_();G.mbDone=true;shareFix(G.card,G.card.y);save();render()}
 
