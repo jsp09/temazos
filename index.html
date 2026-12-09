@@ -411,7 +411,7 @@ const useYT=()=>PREMIUM&&S.src==='youtube';
 const musicOn=()=>useYT()||!!(typeof SP!=='undefined'&&SP.tok);
 function ytLoad(){if(typeof document==='undefined'||document.getElementById('ytapi'))return;
   window.onYouTubeIframeAPIReady=()=>{YTP=new YT.Player('ytbox',{width:200,height:113,playerVars:{playsinline:1,controls:0,disablekb:1,rel:0},
-    events:{onReady:()=>{YTREADY=true},onError:e=>{const G=S.game;if(G&&G.card)delete YTC[docId(G.card)];msg(e.data===101||e.data===150?'Este vídeo no deja reproducirse fuera de YouTube. Sáltala.':'YouTube no ha podido poner esta canción. Sáltala.','sphint')}}})};
+    events:{onReady:()=>{YTREADY=true},onError:e=>{const G=S.game;if(G&&G.card){delete YTC[docId(G.card)];dzPlay(G.card)}}}})};
   const s=document.createElement('script');s.id='ytapi';s.src='https://www.youtube.com/iframe_api';document.head.appendChild(s)}
 async function ytId(c){if(!c)return null;const k=docId(c);if(YTC[k])return YTC[k];
   try{const r=await fetch(FBURL+'yt/'+k);if(r.ok){const d=await r.json();const v=d.fields&&d.fields.v&&d.fields.v.stringValue;if(v)return YTC[k]=v}}catch(e){}
@@ -420,18 +420,38 @@ async function ytId(c){if(!c)return null;const k=docId(c);if(YTC[k])return YTC[k
     const L=j.linksByPlatform||{};const u=(L.youtube||L.youtubeMusic||{}).url||'';const m=u.match(/[?&]v=([\w-]{11})/);v=m&&m[1]}catch(e){}}
   if(v){YTC[k]=v;fbSet('yt',k,{v:{stringValue:v},t:{integerValue:String(Date.now())}})}
   return v}
-function prefetch(c){if(!c)return;mbCheck(c);if(useYT())ytId(c)}
-function ytPlay(){const c=S.game.card,k=docId(c);unlockAudio();
+function prefetch(c){if(!c)return;mbCheck(c);if(useYT())ytId(c).then(v=>{if(!v)dzFind(c)})}
+/* ---------- DEEZER: fragmento de 30 s cuando no hay vídeo ---------- */
+let CUR='yt',DZA=null;const DZC={};
+const SILENT='data:audio/mp3;base64,SUQzBAAAAAAAI1RTU0UAAAAPAAADTGF2ZjU4LjI5LjEwMAAAAAAAAAAAAAAA//tQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAASW5mbwAAAA8AAAACAAABhgC7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7//////////////////////////////////////////////////////////////////8AAAAATGF2YzU4LjU0AAAAAAAAAAAAAAAAJAAAAAAAAAAAAYYoRBqpAAAAAAD/+xDEAAPAAAGkAAAAIAAANIAAAARMQU1FMy4xMDBVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV';
+function dzEl(){if(!DZA){DZA=new Audio();DZA.preload='auto'}return DZA}
+function dzPrime(){try{const a=dzEl();if(!a.src||a.src===SILENT){a.src=SILENT;a.play().catch(()=>{})}}catch(e){}}
+function jsonp(url){return new Promise((res,rej)=>{const cb='dz'+Math.random().toString(36).slice(2);const s=document.createElement('script');
+  const to=setTimeout(()=>{delete window[cb];s.parentNode&&s.parentNode.removeChild(s);rej(new Error("timeout"))},8000);
+  window[cb]=j=>{clearTimeout(to);delete window[cb];s.parentNode&&s.parentNode.removeChild(s);res(j)};s.src=url+(url.includes('?')?'&':'?')+'output=jsonp&callback='+cb;s.onerror=()=>{clearTimeout(to);rej(new Error('red'))};document.head.appendChild(s)})}
+async function dzFind(c){const k=docId(c);if(k in DZC)return DZC[k];
+  try{const a=String(c.a).split(/,| feat\.? | ft\. | & /i)[0].trim(),t=String(c.t).replace(/\s*[\(\[].*?[\)\]]/g,'').split(' - ')[0].trim();
+    let j=await jsonp('https://api.deezer.com/search?q='+encodeURIComponent(`artist:"${a}" track:"${t}"`));
+    if(!(j.data||[]).length)j=await jsonp('https://api.deezer.com/search?q='+encodeURIComponent(a+' '+t));
+    const L=(j.data||[]).filter(x=>x.preview);const hit=L.find(x=>nrm(x.title)===nrm(t)&&nrm(x.artist&&x.artist.name).includes(nrm(a).slice(0,6)))||L.find(x=>nrm(x.title)===nrm(t))||null;
+    return DZC[k]=hit?hit.id:null}catch(e){return null}}
+async function dzPlay(c){msg('No hay vídeo, buscando un fragmento en Deezer…','sphint');
+  const id=await dzFind(c);if(!id){msg('No encuentro esta canción ni en YouTube ni en Deezer. Sáltala.','sphint');return}
+  try{const j=await jsonp('https://api.deezer.com/track/'+id);if(!j.preview)throw 0;
+    if(YTP&&YTREADY)YTP.stopVideo();const a=dzEl();a.src=j.preview;await a.play();CUR='dz';
+    SP.started=true;SP.paused=false;render();msg('Sonando un fragmento de 30 s (Deezer)','sphint');startTimer()}
+  catch(e){msg('Deezer no ha podido poner esta canción. Sáltala.','sphint')}}
+function ytPlay(){const c=S.game.card,k=docId(c);unlockAudio();dzPrime();if(DZA&&DZA.src!==SILENT)DZA.pause();CUR='yt';
   if(!YTREADY){msg('Cargando el reproductor, vuelve a pulsar en un momento','sphint');ytLoad();return}
   const go=v=>{const off=S.startAt==='rand'?30+Math.floor(Math.random()*31):(+S.startAt||0);YTP.loadVideoById({videoId:v,startSeconds:off});SP.started=true;SP.paused=false;render();msg('Sonando…','sphint');startTimer()};
   if(YTC[k])return go(YTC[k]);
-  msg('Buscando la canción…','sphint');ytId(c).then(v=>v?go(v):msg('No encuentro esta canción en YouTube. Sáltala.','sphint'))}
-function ytPause(){if(YTP&&YTREADY)YTP.pauseVideo();SP.paused=true;render()}
-function ytResume(){if(YTP&&YTREADY)YTP.playVideo();SP.paused=false;render()}
+  msg('Buscando la canción…','sphint');ytId(c).then(v=>v?go(v):dzPlay(c))}
+function ytPause(){if(CUR==='dz'){if(DZA)DZA.pause()}else if(YTP&&YTREADY)YTP.pauseVideo();SP.paused=true;render()}
+function ytResume(){if(CUR==='dz'){if(DZA)DZA.play().catch(()=>{})}else if(YTP&&YTREADY)YTP.playVideo();SP.paused=false;render()}
 function mPlay(){useYT()?ytPlay():spPlay()}
 function mToggle(){useYT()?(SP.paused?ytResume():ytPause()):spToggle()}
 function mPause(){if(useYT())ytPause();else if(SP.tok)spPause()}
-function mStop(){if(useYT()){if(YTP&&YTREADY)YTP.stopVideo()}else if(SP.tok)hardPause().catch(()=>{})}
+function mStop(){if(useYT()){if(YTP&&YTREADY)YTP.stopVideo();if(DZA)DZA.pause()}else if(SP.tok)hardPause().catch(()=>{})}
 
 const GMS={classic:{n:'Clásico',d:'El juego de siempre: coloca cada canción en la línea del tiempo.'},battle:{n:'Batalla',d:'Batalla de generaciones: cada jugador elige su época y solo le salen canciones de ella. Cada uno tiene su propia línea del tiempo.'},bingo:{n:'Bingo',d:'Gira la ruleta, escucha y responde a la categoría. Quien acierta marca una casilla de ese color. Gana el primero que complete una línea.'}};
 const ERAS=[{n:'Vinilo',d:'hasta 1984',lo:0,hi:1984},{n:'Casete y CD',d:'1985-2004',lo:1985,hi:2004},{n:'Streaming',d:'2005-hoy',lo:2005,hi:9999}];
