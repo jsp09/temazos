@@ -413,11 +413,23 @@ function ytLoad(){if(typeof document==='undefined'||document.getElementById('yta
   window.onYouTubeIframeAPIReady=()=>{YTP=new YT.Player('ytbox',{width:200,height:113,playerVars:{playsinline:1,controls:0,disablekb:1,rel:0},
     events:{onReady:()=>{YTREADY=true},onError:e=>{const G=S.game;if(G&&G.card){delete YTC[docId(G.card)];dzPlay(G.card)}}}})};
   const s=document.createElement('script');s.id='ytapi';s.src='https://www.youtube.com/iframe_api';document.head.appendChild(s)}
-async function ytId(c){if(!c)return null;const k=docId(c);if(YTC[k])return YTC[k];
+const YTKEY='';// clave de la API de YouTube (limitada a la web del juego)
+let YTWHY='';
+async function ytSearch(c){if(!YTKEY)return null;
+  const a=String(c.a).split(/,| feat\.? | ft\. | & /i)[0].trim(),t=String(c.t).replace(/\s*[\(\[].*?[\)\]]/g,'').split(' - ')[0].trim();
+  try{const r=await fetch('https://www.googleapis.com/youtube/v3/search?'+new URLSearchParams({part:'snippet',type:'video',maxResults:'6',videoEmbeddable:'true',q:a+' '+t,key:YTKEY}));
+    const j=await r.json();if(!r.ok){YTWHY='YouTube: '+((j.error&&j.error.message)||r.status);return null}
+    const L=(j.items||[]).map(x=>({v:x.id.videoId,ti:nrm(x.snippet.title),ch:nrm(x.snippet.channelTitle)}));
+    const T=nrm(t),A=nrm(a);
+    const hit=L.find(x=>x.ti.includes(T)&&(x.ch.includes(A)||x.ch.endsWith('topic')))||L.find(x=>x.ti.includes(T)&&x.ti.includes(A.slice(0,6)))||L.find(x=>x.ti.includes(T))||null;
+    if(!hit)YTWHY='YouTube no da un resultado que encaje';return hit&&hit.v}catch(e){YTWHY='YouTube: error de red';return null}}
+async function ytId(c){if(!c)return null;const k=docId(c);if(YTC[k])return YTC[k];YTWHY='';
   try{const r=await fetch(FBURL+'yt/'+k);if(r.ok){const d=await r.json();const v=d.fields&&d.fields.v&&d.fields.v.stringValue;if(v)return YTC[k]=v}}catch(e){}
   let v=null;
-  if(c.id){try{const j=await fetch('https://api.song.link/v1-alpha.1/links?userCountry=ES&url='+encodeURIComponent('https://open.spotify.com/track/'+c.id)).then(r=>r.json());
-    const L=j.linksByPlatform||{};const u=(L.youtube||L.youtubeMusic||{}).url||'';const m=u.match(/[?&]v=([\w-]{11})/);v=m&&m[1]}catch(e){}}
+  if(c.id){try{const r=await fetch('https://api.song.link/v1-alpha.1/links?userCountry=ES&url='+encodeURIComponent('https://open.spotify.com/track/'+c.id));
+    if(!r.ok)YTWHY='song.link: '+r.status;else{const j=await r.json();
+    const L=j.linksByPlatform||{};const u=(L.youtube||L.youtubeMusic||{}).url||'';const m=u.match(/[?&]v=([\w-]{11})/);v=m&&m[1];if(!v)YTWHY='song.link no tiene esta canción en YouTube'}}catch(e){YTWHY='song.link: error de red'}}
+  if(!v)v=await ytSearch(c);
   if(v){YTC[k]=v;fbSet('yt',k,{v:{stringValue:v},t:{integerValue:String(Date.now())}})}
   return v}
 function prefetch(c){if(!c)return;mbCheck(c);if(useYT())ytId(c).then(v=>{if(!v)dzFind(c)})}
@@ -435,11 +447,11 @@ async function dzFind(c){const k=docId(c);if(k in DZC)return DZC[k];
     if(!(j.data||[]).length)j=await jsonp('https://api.deezer.com/search?q='+encodeURIComponent(a+' '+t));
     const L=(j.data||[]).filter(x=>x.preview);const hit=L.find(x=>nrm(x.title)===nrm(t)&&nrm(x.artist&&x.artist.name).includes(nrm(a).slice(0,6)))||L.find(x=>nrm(x.title)===nrm(t))||null;
     return DZC[k]=hit?hit.id:null}catch(e){return null}}
-async function dzPlay(c){msg('No hay vídeo, buscando un fragmento en Deezer…','sphint');
-  const id=await dzFind(c);if(!id){msg('No encuentro esta canción ni en YouTube ni en Deezer. Sáltala.','sphint');return}
+async function dzPlay(c){msg('No hay vídeo'+(YTWHY?' ('+YTWHY+')':'')+', buscando un fragmento en Deezer…','sphint');
+  const id=await dzFind(c);if(!id){msg('No encuentro esta canción ni en YouTube ni en Deezer'+(YTWHY?' ('+YTWHY+')':'')+'. Sáltala.','sphint');return}
   try{const j=await jsonp('https://api.deezer.com/track/'+id);if(!j.preview)throw 0;
     if(YTP&&YTREADY)YTP.stopVideo();const a=dzEl();a.src=j.preview;await a.play();CUR='dz';
-    SP.started=true;SP.paused=false;render();msg('Sonando un fragmento de 30 s (Deezer)','sphint');startTimer()}
+    SP.started=true;SP.paused=false;render();msg('Sonando un fragmento de 30 s (Deezer)'+(YTWHY?'. Sin vídeo: '+YTWHY:''),'sphint');startTimer()}
   catch(e){msg('Deezer no ha podido poner esta canción. Sáltala.','sphint')}}
 function ytPlay(){const c=S.game.card,k=docId(c);unlockAudio();dzPrime();if(DZA&&DZA.src!==SILENT)DZA.pause();CUR='yt';
   if(!YTREADY){msg('Cargando el reproductor, vuelve a pulsar en un momento','sphint');ytLoad();return}
