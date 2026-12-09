@@ -215,7 +215,7 @@ body.tv .gap{width:34px;min-height:84px}body.tv .reveal .yr{font-size:34px}body.
 let DATA = null;
 const PREMIUM = true;
 const DECKS=[{"k": "mix", "n": "De todo un poco", "d": "Grandes éxitos de todas las épocas, en español y en inglés"}, {"k": "espanol", "n": "En español", "d": "Pop, rock, indie y rumba de aquí"}, {"k": "urbano", "n": "Reggaetón y urbano", "d": "Reggaetón, trap y rap latino"}, {"k": "rock", "n": "Rock", "d": "Rock español e internacional"}, {"k": "clasicos", "n": "Clásicos", "d": "Lo que sonaba antes de 1985"}, {"k": "fiesta", "n": "Fiesta", "d": "Verano, electrónica, himnos y placeres culpables"}, {"k": "internacional", "n": "Internacional de ahora", "d": "Pop, rap y R&B en inglés, de los 2000 a hoy"}];
-const MY=[{k:'p_otra',n:'Otra playlist'}];
+const MY=[];// las playlists propias están en S.lists
 const ALLD=Object.fromEntries(DECKS.map(d=>[d.k,d]));
 const OLDMAP={temazos:'mix',hitster_es:'mix',los40:'mix',original:'mix',platinum:'mix',battle:'mix',battle_es:'mix',bingo_es:'mix',padres:'mix',es:'espanol',terraceo:'espanol',indie:'espanol',c_espanol:'espanol',perreo:'urbano',c_urbano:'urbano',rock_es:'rock',c_rock:'rock',summer:'fiesta',celebration:'fiesta',guilty:'fiesta',eafc:'fiesta',c_electro:'fiesta',c_pop:'internacional',c_rap:'internacional'};
 const COLORS=['#FF5FA2','#4CC3FF','#FF7A1A','#9B6BFF','#7CF5C4','#FF5A4E','#B5F23D','#FFFFFF'];
@@ -224,7 +224,8 @@ const LS='hitster_v2';
 const DEF={screen:'setup',level:'normal',refund:true,diffs:[],decades:[],timer:0,startAt:40,autoPause:true,yearFix:{},players:['Jugador 1','Jugador 2'],target:10,tokens:2,mode:'shared',sel:['mix'],customs:{},game:null};
 let S=Object.assign({},DEF,load()||{});
 if(!S.level){S.level=(S.diffs&&S.diffs[0])||'normal'}S.diffs=[];
-{const ok=new Set([...DECKS,...MY].map(d=>d.k));S.sel=[...new Set(S.sel.map(k=>OLDMAP[k]||k))].filter(k=>ok.has(k));if(!S.sel.length)S.sel=['mix'];}
+if(!S.lists){S.lists=[];if(S.customs&&S.customs.p_otra&&S.customs.p_otra.length)S.lists.push({k:'p_otra',n:'Mi playlist'})}
+{const ok=new Set([...DECKS,...S.lists].map(d=>d.k));S.sel=[...new Set(S.sel.map(k=>OLDMAP[k]||k))].filter(k=>ok.has(k));if(!S.sel.length)S.sel=['mix'];}
 function load(){try{return JSON.parse(localStorage.getItem(LS))}catch(e){return null}}
 function save(){try{localStorage.setItem(LS,JSON.stringify(S))}catch(e){}}
 const $=s=>document.querySelector(s);
@@ -240,12 +241,12 @@ function pool(){
   const n=s=>String(s).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9]/g,'');
   const nk=(a,t)=>n(String(t).split(/ - |\(|\[/)[0])+'|'+n(String(a).split(/,|&| feat| ft\.| y | x /i)[0]);
   // La misma canción en varias barajas (aunque sea otra versión o remaster) sale una sola vez, con el año más antiguo
-  S.sel.forEach(k=>deckCards(k).forEach(([a,t,y,id])=>{const key=id||(a+'|'+t).toLowerCase(),k2=nk(a,t);
+  S.sel.forEach(k=>deckCards(k).forEach(([a,t,y,id,yt])=>{if(!y)return;const key=id||(a+'|'+t).toLowerCase(),k2=nk(a,t);
     {const g=GFIX[docId({a,t,id})];if(g)y=g}
     if(fx[key])y=fx[key];
     const prev=byKey.get(key)||byKey.get(k2);
     if(prev){if(y<prev.y&&!fx[prev.id||(prev.a+'|'+prev.t).toLowerCase()])prev.y=y;byKey.set(key,prev);byKey.set(k2,prev);return}
-    const c={a,t,y,id};byKey.set(key,c);byKey.set(k2,c);list.push(c)}));
+    const c={a,t,y,id,yt};if(yt&&typeof YTC!=='undefined')YTC[docId(c)]=yt;byKey.set(key,c);byKey.set(k2,c);list.push(c)}));
   return dec.length?list.filter(c=>dec.includes(decOf(c.y))):list;
 }
 
@@ -326,9 +327,17 @@ ${S.gm!=='bingo'?`    <div class="set"><div class="l">Cartas para ganar</div><di
   <div class="panel"><h2>Barajas</h2>
     <p class="note" style="margin-bottom:12px">Puedes marcar varias y se mezclan.</p>
     ${DECKS.map(d=>deckRow(d.k,d.n,d.d,DATA[d.k].length)).join('')}
-    <h3>Importar otra</h3>
-    <p class="note" style="margin-bottom:10px">Guarda la playlist en tu Spotify, expórtala como CSV en <a href="https://exportify.net" target="_blank" rel="noopener">exportify.net</a> e impórtala aquí. Se queda guardada en este móvil.</p>
-    ${MY.map(p=>{const c=(S.customs[p.k]||[]).length;return deckRow(p.k,p.n,c?'Importada':'',c,true)+`<div class="mini">${p.u?`<a href="${p.u}" target="_blank" rel="noopener">Abrir en Spotify</a>`:''}${SP.tok&&p.u?`<a href="#" onclick="event.preventDefault();spImport('${p.k}','${p.u}')">Importar desde Spotify</a>`:''}<label>Importar CSV<input type="file" accept=".csv,text/csv" onchange="importCSV('${p.k}',this.files[0])"></label>${c?`<a href="#" onclick="event.preventDefault();delete S.customs['${p.k}'];S.sel=S.sel.filter(x=>x!=='${p.k}');save();render()">Borrar</a>`:''}</div>`}).join('')}
+    <h3>Tus playlists</h3>
+    ${S.lists.length?'':'<p class="note" style="margin-bottom:10px">Añade playlists de Spotify, YouTube, Deezer, Apple Music o cualquier otra. Se quedan guardadas en este aparato.</p>'}
+    ${S.lists.map(l=>{const L=S.customs[l.k]||[],ok=L.filter(x=>x[2]).length,sin=L.length-ok;return deckRow(l.k,l.n,sin?`${sin} sin año`:'Importada',ok,true)+`<div class="mini">${sin?`<a href="#" onclick="event.preventDefault();reviewYears('${l.k}')">Poner años que faltan</a>`:''}<a href="#" onclick="event.preventDefault();rmList('${l.k}')">Quitar</a></div>`}).join('')}
+    <details class="addpl" ${S.lists.length?'':'open'}><summary class="btn ghost" style="width:100%">Añadir playlist</summary>
+      <div style="padding-top:12px">
+      <input id="plname" placeholder="Nombre, por ejemplo Verano 2024" style="width:100%;margin-bottom:12px">
+      <p class="note" style="margin-bottom:6px">Pega el enlace de una playlist de <b>YouTube</b> o <b>Deezer</b>:</p>
+      <div class="row" style="gap:6px;margin-bottom:12px"><input id="plurl" placeholder="https://…" style="flex:1;min-width:0"><button class="btn sm" onclick="importLink()">Importar</button></div>
+      <p class="note" style="margin-bottom:6px">O sube un archivo CSV. De <b>Spotify</b>, con <a href="https://exportify.net" target="_blank" rel="noopener">exportify.net</a>. De <b>Apple Music, Amazon, Tidal</b> y demás, con <a href="https://www.tunemymusic.com" target="_blank" rel="noopener">tunemymusic.com</a> (elige exportar a archivo).</p>
+      <div class="mini"><label>Subir CSV<input type="file" accept=".csv,text/csv" onchange="importCSV(this.files[0])"></label></div>
+      </div></details>
     <p class="note" id="imsg"></p>
   </div>
   <button class="btn pink big" ${okStart?'':'disabled'} onclick="startGame()">Empezar ${S.gm==='bingo'?'bingo':'partida'} (${n} canciones)</button>
@@ -348,18 +357,61 @@ function parseCSV(txt){
   if(f||row.length){row.push(f);rows.push(row)}
   return rows.filter(r=>r.length>1);
 }
-function importCSV(k,file){
+function plName(def){const v=(document.getElementById('plname')||{}).value;return (v&&v.trim())||def}
+function rmList(k){S.lists=S.lists.filter(l=>l.k!==k);delete S.customs[k];S.sel=S.sel.filter(x=>x!==k);if(!S.sel.length)S.sel=['mix'];save();render()}
+// Guarda la playlist y, si faltan años, los busca en MusicBrainz (uno por segundo, es su límite)
+async function addList(name,rows){
+  const k='p_'+Date.now().toString(36);const out=rows.filter(r=>r.a&&r.t).map(r=>[r.a,r.t,r.y||0,r.id||'',r.yt||'']);
+  if(!out.length){msg('No he encontrado canciones en esa playlist.','imsg');return}
+  S.lists.push({k,n:name});S.customs[k]=out;S.sel.push(k);save();render();
+  const falta=out.filter(x=>!x[2]);
+  for(let i=0;i<falta.length;i++){msg(`${out.length} canciones. Buscando el año de las que no lo traen: ${i+1} de ${falta.length}…`,'imsg');
+    try{const y=await mbYear(falta[i][0],falta[i][1]);if(y)falta[i][2]=y}catch(e){}
+    if(i%5===4||i===falta.length-1){save()}await new Promise(r=>setTimeout(r,1100))}
+  save();render();const sin=out.filter(x=>!x[2]).length;
+  const nc=n=>n+(n===1?' canción':' canciones');msg(`Listo: ${nc(out.length-sin)} con año${sin?`. ${sin===1?'Una sin año':sin+' sin año'}: ponlo con "Poner años que faltan"`:''}.`,'imsg');
+}
+function importCSV(file){
   if(!file)return;const r=new FileReader();
-  r.onload=()=>{const rows=parseCSV(r.result);const h=rows.shift().map(x=>x.toLowerCase());
-    const ix=ks=>h.findIndex(x=>ks.some(kk=>x.includes(kk)));
-    const iU=ix(['uri']),iT=ix(['track name','name']),iA=ix(['artist']),iD=ix(['release date']);
-    if(iT<0||iA<0||iD<0){$('#imsg').textContent='No reconozco el formato del CSV.';return}
-    const out=[];rows.forEach(c=>{const y=parseInt((c[iD]||'').slice(0,4));if(!y||!c[iT])return;
-      out.push([(c[iA]||'').split(/[,;]/)[0].trim(),c[iT],y,iU>=0?(c[iU]||'').split(':').pop():''])});
-    S.customs[k]=out;if(out.length&&!S.sel.includes(k))S.sel.push(k);save();render();
-    $('#imsg').textContent=`${out.length} canciones importadas. Ojo: Spotify a veces da el año de una remasterización.`};
+  r.onload=()=>{const rows=parseCSV(r.result);const h=rows.shift().map(x=>x.toLowerCase().trim());
+    const ix=ks=>h.findIndex(x=>ks.some(kk=>x===kk))>=0?h.findIndex(x=>ks.some(kk=>x===kk)):h.findIndex(x=>ks.some(kk=>x.includes(kk)));
+    const iT=ix(['track name','title','song','name','canción','titulo','título']),iA=ix(['artist name(s)','artist name','artist','artista']);
+    const iD=ix(['release date','year','date','año']),iU=ix(['track uri','spotify - id','spotify id','uri']);
+    if(iT<0||iA<0){msg('No reconozco el formato del CSV: necesito al menos el título y el artista.','imsg');return}
+    const list=rows.map(c=>{const y=iD>=0?parseInt(String(c[iD]||'').match(/\d{4}/)?.[0]):0;let id=iU>=0?String(c[iU]||''):'';id=(id.match(/[A-Za-z0-9]{22}/)||[''])[0];
+      return {a:String(c[iA]||'').split(/[,;]/)[0].trim(),t:String(c[iT]||'').trim(),y:y>1900?y:0,id}});
+    addList(plName(file.name.replace(/\.csv$/i,'').replace(/_/g,' ')),list)};
   r.readAsText(file);
 }
+const YTJUNK=/\s*[\(\[][^\)\]]*(official|video|vídeo|videoclip|lyric|letra|audio|visuali[sz]er|hd|4k|remaster|clip)[^\)\]]*[\)\]]/gi;
+function ytParse(title,ch){title=String(title).replace(YTJUNK,'').replace(/\s*\|.*$/,'').trim();ch=String(ch||'');
+  if(/ - Topic$/.test(ch))return {a:ch.replace(/ - Topic$/,''),t:title};
+  const m=title.match(/^(.+?)\s+[-–—]\s+(.+)$/);if(m)return {a:m[1].trim(),t:m[2].trim()};
+  return {a:ch.replace(/VEVO$/i,'').trim(),t:title}}
+async function importLink(){
+  const u=((document.getElementById('plurl')||{}).value||'').trim();if(!u){msg('Pega primero el enlace.','imsg');return}
+  try{
+    let m=u.match(/[?&]list=([\w-]+)/);
+    if(m){if(!YTKEY){msg('Falta la clave de YouTube.','imsg');return}msg('Leyendo la playlist de YouTube…','imsg');
+      const rows=[];let pt='';for(let i=0;i<20;i++){const r=await fetch('https://www.googleapis.com/youtube/v3/playlistItems?'+new URLSearchParams({part:'snippet',maxResults:'50',playlistId:m[1],key:YTKEY,...(pt?{pageToken:pt}:{})}));
+        const j=await r.json();if(!r.ok){msg('YouTube: '+((j.error&&j.error.message)||r.status),'imsg');return}
+        (j.items||[]).forEach(x=>{const s=x.snippet;if(!s||/^(deleted|private) video$/i.test(s.title))return;const p=ytParse(s.title,s.videoOwnerChannelTitle);rows.push({...p,yt:s.resourceId&&s.resourceId.videoId})});
+        if(!j.nextPageToken)break;pt=j.nextPageToken}
+      return addList(plName('Playlist de YouTube'),rows)}
+    m=u.match(/deezer\.(?:com|page\.link)\/(?:[a-z]{2}\/)?playlist\/(\d+)/);
+    if(m){msg('Leyendo la playlist de Deezer…','imsg');const rows=[];
+      for(let idx=0;idx<2000;idx+=100){const j=await jsonp(`https://api.deezer.com/playlist/${m[1]}/tracks?limit=100&index=${idx}`);if(j.error){msg('Deezer: '+(j.error.message||'error'),'imsg');return}
+        (j.data||[]).forEach(x=>rows.push({a:x.artist&&x.artist.name,t:x.title_short||x.title}));if(!j.next)break}
+      return addList(plName('Playlist de Deezer'),rows)}
+    if(/spotify\.com\/playlist\//.test(u)){if(SP.tok){const k='p_'+Date.now().toString(36);S.lists.push({k,n:plName('Playlist de Spotify')});save();return spImport(k,u)}
+      msg('Para Spotify, exporta la playlist como CSV en exportify.net y súbela aquí. Spotify no deja leerla con el enlace.','imsg');return}
+    msg('No reconozco el enlace. Vale uno de playlist de YouTube (con list=) o de Deezer.','imsg');
+  }catch(e){msg('No he podido leer la playlist: '+e.message,'imsg')}}
+function reviewYears(k){const L=S.customs[k]||[];
+  openModal(`<h2>Años que faltan</h2><p class="note" style="margin-bottom:12px">Escribe el año de cada canción. Las que dejes vacías no saldrán en la partida.</p>
+    ${L.map((x,i)=>x[2]?'':`<div class="set"><div class="l">${esc(x[1])}<small>${esc(x[0])}</small></div><input type="number" inputmode="numeric" style="max-width:96px" data-i="${i}" placeholder="Año"></div>`).join('')}
+    <button class="btn pink big" style="margin-top:12px" onclick="saveYears('${k}')">Guardar</button><button class="btn ghost" style="width:100%;margin-top:10px" onclick="closeModal()">Cancelar</button>`)}
+function saveYears(k){const L=S.customs[k]||[];document.querySelectorAll('#modalBody input[data-i]').forEach(inp=>{const y=parseInt(inp.value);if(y>1900&&y<2100)L[+inp.dataset.i][2]=y});save();closeModal();render()}
 
 /* ---------- GAME ---------- */
 const G_=()=>S.game;
@@ -389,6 +441,16 @@ function shareFix(c,y){const k=docId(c);GFIX[k]=y;try{localStorage.setItem('tema
 /* ---------- MUSICBRAINZ: año de primera publicación ---------- */
 const MBC={};
 const nrm=s=>String(s).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/\(.*?\)|\[.*?\]/g,'').split(' - ')[0].replace(/[^a-z0-9]/g,'');
+async function mbYear(a0,t0){
+  const a=String(a0).split(/,| feat\.? | ft\. | & | y /i)[0].trim(),t=String(t0).replace(/\s*[\(\[].*?[\)\]]/g,'').split(' - ')[0].trim();
+  const q=`recording:"${t.replace(/"/g,'')}" AND artist:"${a.replace(/"/g,'')}"`;
+  const j=await fetch('https://musicbrainz.org/ws/2/recording?fmt=json&limit=25&query='+encodeURIComponent(q)).then(r=>r.json());
+  let best=null;(j.recordings||[]).forEach(r=>{
+    if((r.score||0)<80||nrm(r.title)!==nrm(t))return;
+    if(/live|directo|demo|remix|acoustic|acústic|karaoke|instrumental/i.test(r.disambiguation||''))return;
+    const ac=(r['artist-credit']||[]).map(x=>x.name).join(' ');if(!nrm(ac).includes(nrm(a)))return;
+    const y=parseInt(String(r['first-release-date']||'').slice(0,4));if(y>1900&&(!best||y<best))best=y});
+  return best}
 async function mbCheck(c){
   if(!PREMIUM||!c||typeof fetch!=='function')return;const k=docId(c);if(k in MBC||GFIX[k])return;MBC[k]=null;
   try{const a=String(c.a).split(/,| feat\.? | ft\. | & | y /i)[0].trim(),t=String(c.t).replace(/\s*[\(\[].*?[\)\]]/g,'').split(' - ')[0].trim();
@@ -833,6 +895,7 @@ function gameMenu(sure){
   $('#modal').classList.remove('hidden');
 }
 function closeModal(){$('#modal').classList.add('hidden')}
+function openModal(h){$('#modalBody').innerHTML=h;$('#modal').classList.remove('hidden')}
 function showRules(){
   $('#modalBody').innerHTML=`<h2>Cómo se juega</h2><ul class="rules">
   <li>${S.mode==='shared'?'Hay una sola línea del tiempo para todos, que empieza con una canción.':'Cada jugador empieza con una canción revelada en su propia línea.'}</li>
@@ -963,7 +1026,7 @@ async function spImport(k,url){
   const id=url.split('/playlist/')[1].split('?')[0];msg('Importando…','imsg');
   try{let next='/playlists/'+id+'/items?limit=50',out=[];
     while(next){const r=await api(next);
-      if(!r.ok){msg(r.status===403||r.status===404?'Spotify solo deja leer playlists que sean tuyas. Copia las canciones a una playlist propia o usa el CSV de Exportify.':'Error '+r.status,'imsg');return}
+      if(!r.ok){rmList(k);msg(r.status===403||r.status===404?'Spotify solo deja leer playlists que sean tuyas. Copia las canciones a una playlist propia o usa el CSV de Exportify.':'Error '+r.status,'imsg');return}
       const j=await r.json();(j.items||[]).forEach(it=>{const t=it.item||it.track;if(!t||!t.id||!t.album)return;
         const y=parseInt((t.album.release_date||'').slice(0,4));if(y)out.push([t.artists[0].name,t.name,y,t.id])});
       next=j.next?j.next.replace('https://api.spotify.com/v1',''):null}

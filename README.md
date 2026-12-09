@@ -55,7 +55,7 @@ Al sacar cada carta, el juego consulta en MusicBrainz el año de primera publica
 
 ## Barajas
 
-Trae siete barajas (De todo un poco, En español, Reggaetón y urbano, Rock, Clásicos, Fiesta e Internacional de ahora) y se pueden mezclar. Para añadir una playlist propia, expórtala como CSV en [exportify.net](https://exportify.net) e impórtala desde el menú. Los años vienen de Spotify y a veces corresponden a una remasterización; se pueden corregir durante la partida.
+Trae siete barajas (De todo un poco, En español, Reggaetón y urbano, Rock, Clásicos, Fiesta e Internacional de ahora) y se pueden mezclar. Además puedes añadir tantas playlists propias como quieras: pegando el enlace de una playlist de YouTube o Deezer, o subiendo un CSV (de Spotify con [exportify.net](https://exportify.net); de Apple Music, Amazon, Tidal y demás con [tunemymusic.com](https://www.tunemymusic.com)). Si una canción no trae año, se busca en MusicBrainz al importar. Los años vienen de Spotify y a veces corresponden a una remasterización; se pueden corregir durante la partida.
 
 ## Instalar como app
 
