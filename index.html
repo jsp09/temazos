@@ -465,7 +465,9 @@ async function mbQuery(q,a,t){
     ds.forEach(y=>{if(!best||y<best)best=y})});
   return best}
 async function mbCheck(c){
-  if(!PREMIUM||!c||typeof fetch!=='function')return;const k=docId(c);if(k in MBC||GFIX[k])return;MBC[k]='pend';
+  if(!PREMIUM||!c||typeof fetch!=='function')return;const k=docId(c);if(k in MBC||GFIX[k])return;
+  if(/remix|rework|bootleg|\bvip\b|re-?edit/i.test(c.t)){MBC[k]='remix';return}
+  MBC[k]='pend';
   let st;try{const y=await mbYear(c.a,c.t);st=y||'nada'}catch(e){st='err';setTimeout(()=>{if(MBC[k]==='err')delete MBC[k]},60000)}
   MBC[k]=st;const G=S.game;if(G&&G.phase==='reveal'&&G.card&&docId(G.card)===k)render();
 }
@@ -474,10 +476,10 @@ function mbReject(){const G=G_();G.mbDone=true;shareFix(G.card,G.card.y);save();
 
 /* ---------- YOUTUBE (reproductor escondido) ---------- */
 let YTP=null,YTREADY=false,YTWAIT=false,YTCUED=null;const YTC={};
-let AUDW=null;
+let AUDW=null,PLAYKEY='';const MP={has:false};
 // Arranca el temporizador solo cuando la canción avanza de verdad (no mientras carga o hay un anuncio)
 function whenAudible(getT,minT){clearInterval(AUDW);let last=null,ok=0;AUDW=setInterval(()=>{let ct=null;try{ct=getT()}catch(e){}
-  if(typeof ct==='number'&&last!=null&&ct>last+0.1&&ct>=minT-1){if(++ok>=2){clearInterval(AUDW);AUDW=null;startTimer()}}else ok=0;last=ct},300)}
+  if(typeof ct==='number'&&last!=null&&ct>last+0.1&&ct>=minT-1){if(++ok>=2){clearInterval(AUDW);AUDW=null;if(PLAYKEY===tKey())startTimer()}}else ok=0;last=ct},300)}
 function stopAudible(){clearInterval(AUDW);AUDW=null}
 let YTSTART=0;
 const ytOff=()=>S.startAt==='rand'?30+Math.floor(Math.random()*31):(+S.startAt||0);
@@ -536,10 +538,10 @@ function ytPlay(){const c=S.game.card,k=docId(c);unlockAudio();dzPrime();if(DZA&
   msg('Buscando la canción…','sphint');ytId(c).then(v=>v?go(v):dzPlay(c))}
 function ytPause(){if(CUR==='dz'){if(DZA)DZA.pause()}else if(YTP&&YTREADY)YTP.pauseVideo();SP.paused=true;render()}
 function ytResume(){if(CUR==='dz'){if(DZA)DZA.play().catch(()=>{})}else if(YTP&&YTREADY)YTP.playVideo();SP.paused=false;render()}
-function mPlay(){stopAudible();if(SP.started)timerPause();if(useDZ()){unlockAudio();dzPrime();dzPlay(S.game.card,true)}else useYT()?ytPlay():spPlay()}
+function mPlay(){stopAudible();PLAYKEY=tKey();MP.has=true;if(SP.started)timerPause();if(useDZ()){unlockAudio();dzPrime();dzPlay(S.game.card,true)}else useYT()?ytPlay():spPlay()}
 function mToggle(){if(!SP.paused){stopAudible();timerPause()}(useYT()||useDZ())?(SP.paused?ytResume():ytPause()):spToggle()}
 function mPause(){if(useYT()||useDZ())ytPause();else if(SP.tok)spPause()}
-function mStop(){if(useYT()||useDZ()){if(YTP&&YTREADY)YTP.stopVideo();if(DZA)DZA.pause()}else if(SP.tok)hardPause().catch(()=>{})}
+function mStop(){MP.has=false;if(useYT()||useDZ()){if(YTP&&YTREADY)YTP.stopVideo();if(DZA)DZA.pause()}else if(SP.tok)hardPause().catch(()=>{})}
 
 const GMS={classic:{n:'Clásico',d:'El juego de siempre: coloca cada canción en la línea del tiempo.'},battle:{n:'Batalla',d:'Batalla de generaciones: cada jugador elige su época y solo le salen canciones de ella. Cada uno tiene su propia línea del tiempo.'},bingo:{n:'Bingo',d:'Gira la ruleta, escucha y responde a la categoría. Quien acierta marca una casilla de ese color. Gana el primero que complete una línea.'}};
 const ERAS=[{n:'Vinilo',d:'hasta 1984',lo:0,hi:1984},{n:'Casete y CD',d:'1985-2004',lo:1985,hi:2004},{n:'Streaming',d:'2005-hoy',lo:2005,hi:9999}];
@@ -575,7 +577,7 @@ function beginTurn(){
   const G=G_(),P=G.players[G.turn];
   if(P.diff==='rand'){if(!P.bag||!P.bag.length)P.bag=shuffle(['normal','normal','normal','normal','medium','medium','medium','pro','pro','expert']);G.diff=P.bag.pop()}
   else G.diff=P.diff||'normal';
-  P.lastDiff=G.diff;G.stealNamed={};if(typeof SP!=='undefined'){SP.started=false;SP.paused=false;SP.wake=false}
+  P.lastDiff=G.diff;G.stealNamed={};if(typeof SP!=='undefined'){SP.started=false;SP.wake=false}
   G.sel=null;G.steals=[];G.stealing=null;G.phase='guess';G.res=null;G.bonus=false;G.chk={};G.editing=false;resetTimer();
   G.needDecade=G.diff==='expert'&&S.expertDecade!==false;G.mbDone=false;prefetch(G.card);
 }
@@ -685,7 +687,7 @@ function renderGame(){
     const keepTok=sw!=null&&levelOf(G,sw)!=='normal'?`<span class="note">${esc(G.players[sw].name)} recupera el comodín por robar en ${lc(LVLNAME[levelOf(G,sw)])}</span>`:'';
     const ref=(refList.length?`<span class="note">${refList.map(p=>esc(G.players[p].name)).join(' y ')} también acertó y recupera su comodín</span>`:'')+keepTok;
     const mk=docId(c),mby=MBC[mk];
-    const mbBox=(typeof mby==='number'&&mby!==c.y&&!GFIX[mk]&&!G.mbDone&&!G.editing)?`<div class="mbbox">Puede que sea de <b>${mby}</b>, según MusicBrainz (registro de discos)<div class="row" style="margin-top:6px;gap:6px;flex-wrap:wrap"><button class="btn sm" onclick="mbAccept(${mby})">Es de ${mby}</button><button class="btn sm ghost" onclick="mbReject()">No, es de ${c.y}</button></div></div>`:(!G.editing&&PREMIUM)?`<div class="mbok">${GFIX[mk]?'Año ya revisado':mby==='pend'?'Comprobando el año…':typeof mby==='number'?'Año comprobado en MusicBrainz':mby==='nada'?'MusicBrainz no tiene esta canción':mby==='err'?'No se ha podido comprobar el año':''}</div>`:'';
+    const mbBox=(typeof mby==='number'&&mby!==c.y&&!GFIX[mk]&&!G.mbDone&&!G.editing)?`<div class="mbbox">Puede que sea de <b>${mby}</b>, según MusicBrainz (registro de discos)<div class="row" style="margin-top:6px;gap:6px;flex-wrap:wrap"><button class="btn sm" onclick="mbAccept(${mby})">Es de ${mby}</button><button class="btn sm ghost" onclick="mbReject()">No, es de ${c.y}</button></div></div>`:(!G.editing&&PREMIUM)?`<div class="mbok">${GFIX[mk]?'Año ya revisado':mby==='pend'?'Comprobando el año…':typeof mby==='number'?'Año comprobado en MusicBrainz':mby==='nada'?'MusicBrainz no tiene esta canción':mby==='err'?'No se ha podido comprobar el año':mby==='remix'?'Es un remix: el año es el del remix, no se compara':''}</div>`:'';
     const edit=G.editing?`<div class="row" style="margin-top:8px"><input type="number" id="fixy" value="${c.y}" style="max-width:110px" aria-label="Año correcto"><button class="btn sm" onclick="fixYear(+document.getElementById('fixy').value)">Guardar</button><button class="sq" aria-label="Cancelar" onclick="S.game.editing=false;render()">✕</button></div>`
       :`<button class="link" onclick="S.game.editing=true;render()">Este año está mal</button>`;
     const tog=(on,label,js)=>`<button class="tog ${on?'on':''}" aria-pressed="${on}" onclick="${js};save();render()">${on?ICO.check(16):'<i></i>'}${label}</button>`;
@@ -699,7 +701,7 @@ function renderGame(){
     const col={ok:'var(--green)',pend:'var(--amber)',ko:'var(--red)'}[st];
     mid=`<div class="reveal ${st}">
       <div class="discpan">${disc(D,col,String(c.y).slice(2),S.tv?30:17)}</div>
-      <div class="rb"><span class="res">${txt}</span><span class="yr">${c.y}</span><span class="t">${esc(c.t)}</span><span class="a">${esc(c.a)}</span>${ref}${mbBox}${edit}</div>
+      <div class="rb"><span class="res">${txt}</span><span class="yr">${c.y}</span><span class="t">${esc(c.t)}</span><span class="a">${esc(c.a)}</span>${ref}${mbBox}${edit}${musicOn()&&SP.started?`<div class="row" style="gap:6px;margin-top:10px"><button class="sq" aria-label="${SP.paused?'Seguir':'Pausa'}" onclick="mToggle()">${SP.paused?ICO.play:ICO.pause}</button><button class="btn sm" onclick="mPlay()">${ICO.restart}Desde el inicio</button></div><span class="hint" id="sphint"></span>`:''}</div>
     </div>
     ${checks?`<div class="togs">${checks}</div>`:''}
     ${lost?`<p class="note" style="margin:-2px 0 10px">Si pasas de turno sin marcarlo, la carta se descarta.</p>`:''}
@@ -709,7 +711,7 @@ function renderGame(){
   $('#app').innerHTML=`
   <div class="hdr">
     <div class="whob" style="background:${P.c}"><span>Le toca a</span><b>${esc(P.name)}</b></div>
-    <div class="tools"><button class="sq" aria-label="Deshacer" ${UNDO.length?'':'disabled'} onclick="undo()">${ICO.undo}</button><button class="sq" aria-label="${S.tv?'Salir del modo tele':'Modo tele'}" onclick="S.tv=!S.tv;save();render()">${ICO.tv}</button><button class="sq" aria-label="Menú" onclick="gameMenu()">${ICO.menu}</button></div>
+    <div class="tools">${musicOn()&&MP.has?`<button class="sq" aria-label="${SP.paused?'Seguir la música':'Parar la música'}" onclick="mToggle()">${SP.paused?ICO.play:ICO.pause}</button>`:''}<button class="sq" aria-label="Deshacer" ${UNDO.length?'':'disabled'} onclick="undo()">${ICO.undo}</button><button class="sq" aria-label="${S.tv?'Salir del modo tele':'Modo tele'}" onclick="S.tv=!S.tv;save();render()">${ICO.tv}</button><button class="sq" aria-label="Menú" onclick="gameMenu()">${ICO.menu}</button></div>
   </div>
   <div class="rotate">Gira el móvil en horizontal para el modo tele</div>
   ${scoresHTML(G)}
@@ -770,7 +772,7 @@ function fixYear(v){
   [G.shared,...G.players.map(p=>p.tl)].forEach(tl=>{let hit=false;tl.forEach(x=>{if(ck(x)===k){x.y=v;hit=true}});if(hit)tl.sort((a,b)=>a.y-b.y)});
   G.editing=false;save();render();
 }
-function skip(){snap();const G=G_();G.players[G.turn].tokens--;drawCard();G.sel=null;resetTimer();if(typeof SP!=='undefined'){SP.started=false;SP.paused=false}save();render()}
+function skip(){snap();const G=G_();G.players[G.turn].tokens--;drawCard();G.sel=null;resetTimer();if(typeof SP!=='undefined'){SP.started=false}save();render()}
 function drawCard(){const G=G_();
   if(!deckOf(G).length){const used=new Set([...G.shared,...G.players.flatMap(p=>p.tl)].map(ck));const fresh=shuffle(pool().filter(c=>!used.has(ck(c))&&(G.gm!=='battle'||eraOf(c.y)===G.players[G.turn].era)));
     if(G.gm==='battle')G.decks[G.players[G.turn].era]=fresh;else G.deck=fresh}
@@ -818,7 +820,7 @@ function startBingo(){
   S.game={gm:'bingo',n:N,side:S.side==='B'?'B':'A',players,deck,turn:0,card:deck.pop(),phase:'spin',cat:null,rot:0,marked:{},rm:null,final:null,winner:null};
   bNewTurn();S.screen='bingo';save();render();
 }
-function bNewTurn(){const G=G_();G.phase='spin';G.cat=null;G.marked={};G.rm=null;resetTimer();if(typeof SP!=='undefined'){SP.started=false;SP.paused=false;SP.wake=false}}
+function bNewTurn(){const G=G_();G.phase='spin';G.cat=null;G.marked={};G.rm=null;resetTimer();if(typeof SP!=='undefined'){SP.started=false;SP.wake=false}}
 function bSpin(){
   unlockAudio();snap();const G=G_();if(G.spinning)return;const i=Math.random()*5|0;
   G.cat=i;G.spinning=true;const base=G.rot||0;G.rot0=base;G.rot=base+360*5+((360-(i*72+36))-(base%360)+360)%360;
@@ -888,7 +890,7 @@ function renderBingo(){
   $('#app').innerHTML=`
   <div class="hdr">
     <div class="whob" style="background:${P.c}"><span>${G.phase==='spin'?'Gira la ruleta':'Turno de'}</span><b>${esc(P.name)}</b></div>
-    <div class="tools"><button class="sq" aria-label="Deshacer" ${UNDO.length?'':'disabled'} onclick="undo()">${ICO.undo}</button><button class="sq" aria-label="${S.tv?'Salir del modo tele':'Modo tele'}" onclick="S.tv=!S.tv;save();render()">${ICO.tv}</button><button class="sq" aria-label="Menú" onclick="gameMenu()">${ICO.menu}</button></div>
+    <div class="tools">${musicOn()&&MP.has?`<button class="sq" aria-label="${SP.paused?'Seguir la música':'Parar la música'}" onclick="mToggle()">${SP.paused?ICO.play:ICO.pause}</button>`:''}<button class="sq" aria-label="Deshacer" ${UNDO.length?'':'disabled'} onclick="undo()">${ICO.undo}</button><button class="sq" aria-label="${S.tv?'Salir del modo tele':'Modo tele'}" onclick="S.tv=!S.tv;save();render()">${ICO.tv}</button><button class="sq" aria-label="Menú" onclick="gameMenu()">${ICO.menu}</button></div>
   </div>
   <div class="board"><div class="side">${mid}</div>
   <div><h2 class="tlh">Cartones</h2><div class="bleg">${C.map(x=>`<span><i style="background:${x.c}"></i>${x.n}</span>`).join('')}</div><div class="bcards">${G.players.map((p,i)=>bCardHTML(G,p,i)).join('')}</div></div></div>`;
@@ -968,8 +970,8 @@ async function trackId(c){
 // Spotify tarda en arrancar en el móvil: preguntamos hasta que la canción avance de verdad
 async function spWhenAudible(){let first=null;for(let i=0;i<25;i++){await new Promise(r=>setTimeout(r,700));
   try{const st=await api('/me/player');const j=st.status===200?await st.json():null;if(!j)continue;
-    if(j.is_playing&&typeof j.progress_ms==='number'){if(first==null)first=j.progress_ms;else if(j.progress_ms>first+300){msg('Sonando…','sphint');startTimer();return}}}catch(e){}}
-  msg('Sonando…','sphint');startTimer()}
+    if(j.is_playing&&typeof j.progress_ms==='number'){if(first==null)first=j.progress_ms;else if(j.progress_ms>first+300){msg('Sonando…','sphint');if(PLAYKEY===tKey())startTimer();return}}}catch(e){}}
+  msg('Sonando…','sphint');if(PLAYKEY===tKey())startTimer()}
 async function spPlay(){
   const c=S.game.card;msg('Cargando…','sphint');
   try{
