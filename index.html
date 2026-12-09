@@ -475,7 +475,7 @@ function mbAccept(y){S.game.mbDone=true;fixYear(y)}
 function mbReject(){const G=G_();G.mbDone=true;shareFix(G.card,G.card.y);save();render()}
 
 /* ---------- YOUTUBE (reproductor escondido) ---------- */
-let YTP=null,YTREADY=false,YTWAIT=false,YTCUED=null;const YTC={};
+let YTPEND=false,YTP=null,YTREADY=false,YTWAIT=false,YTCUED=null;const YTC={};
 let AUDW=null,PLAYKEY='';const MP={has:false};
 // Arranca el temporizador solo cuando la canción avanza de verdad (no mientras carga o hay un anuncio)
 function whenAudible(getT,minT){clearInterval(AUDW);let last=null,ok=0;AUDW=setInterval(()=>{let ct=null;try{ct=getT()}catch(e){}
@@ -484,13 +484,13 @@ function stopAudible(){clearInterval(AUDW);AUDW=null}
 let YTSTART=0;
 const ytOff=()=>S.startAt==='rand'?30+Math.floor(Math.random()*31):(+S.startAt||0);
 // Deja el vídeo cargado mientras se sacan las cartas, para que al pulsar Escuchar suene enseguida
-function ytCue(c){const v=YTC[docId(c)];if(!v||!YTP||!YTREADY||YTCUED===v)return;try{YTP.cueVideoById({videoId:v,startSeconds:ytOff()});YTCUED=v}catch(e){}}
+function ytCue(c){const v=YTC[docId(c)];if(!v||!YTP||!YTREADY||YTCUED===v)return;try{if(YTP.getPlayerState&&[1,3].includes(YTP.getPlayerState()))return}catch(e){}try{YTP.cueVideoById({videoId:v,startSeconds:ytOff()});YTCUED=v}catch(e){}}
 const useYT=()=>PREMIUM&&S.src==='youtube';
 const useDZ=()=>PREMIUM&&S.src==='deezer';
 const musicOn=()=>useYT()||useDZ()||!!(typeof SP!=='undefined'&&SP.tok);
 function ytLoad(){if(typeof document==='undefined'||document.getElementById('ytapi'))return;
   window.onYouTubeIframeAPIReady=()=>{YTP=new YT.Player('ytbox',{width:200,height:113,playerVars:{playsinline:1,controls:0,disablekb:1,rel:0},
-    events:{onReady:()=>{YTREADY=true;const G=S.game;if(G&&G.card&&YTC[docId(G.card)])ytCue(G.card)},onStateChange:e=>{if(e.data===1){whenAudible(()=>YTP.getCurrentTime(),YTSTART);if(YTWAIT){YTWAIT=false;msg('Sonando (YouTube)','sphint')}}else if(e.data===2||e.data===3||e.data===0){stopAudible();timerPause()}},onError:e=>{const G=S.game;if(G&&G.card){delete YTC[docId(G.card)];dzPlay(G.card)}}}})};
+    events:{onReady:()=>{YTREADY=true;if(YTPEND){YTPEND=false;const G=S.game;if(G&&(G.phase==='guess'||G.phase==='listen')){ytPlay();return}}const G=S.game;if(G&&G.card&&YTC[docId(G.card)])ytCue(G.card)},onStateChange:e=>{if(e.data===1){if(!AUDW)whenAudible(()=>YTP.getCurrentTime(),0);if(YTWAIT){YTWAIT=false;msg('Sonando (YouTube)','sphint')}}else if(e.data===2||e.data===3||e.data===0){stopAudible();timerPause()}},onError:e=>{const G=S.game;if(G&&G.card){delete YTC[docId(G.card)];dzPlay(G.card)}}}})};
   const s=document.createElement('script');s.id='ytapi';s.src='https://www.youtube.com/iframe_api';document.head.appendChild(s)}
 const YTKEY='AIzaSyDr84K3-ifvlRzxNMmDAWEkVOu64w4zf4c';// clave de la API de YouTube (limitada a la web del juego)
 let YTWHY='';
@@ -532,8 +532,8 @@ async function dzPlay(c,direct){msg(direct?'Cargando…':'No hay vídeo'+(YTWHY?
     SP.started=true;SP.paused=false;render();msg(direct?'Sonando un fragmento de 30 s':'Sonando un fragmento de 30 s (Deezer)'+(YTWHY?'. Sin vídeo: '+YTWHY:''),'sphint')}
   catch(e){msg('Deezer no ha podido poner esta canción. Sáltala.','sphint')}}
 function ytPlay(){const c=S.game.card,k=docId(c);unlockAudio();dzPrime();if(DZA&&DZA.src!==SILENT)DZA.pause();CUR='yt';
-  if(!YTREADY){msg('Cargando el reproductor, vuelve a pulsar en un momento','sphint');ytLoad();return}
-  const go=v=>{const off=ytOff();YTSTART=off;YTWAIT=true;if(YTCUED===v){YTP.seekTo(off,true);YTP.playVideo()}else YTP.loadVideoById({videoId:v,startSeconds:off});YTCUED=v;SP.started=true;SP.paused=false;render();msg('Cargando…','sphint')};
+  if(!YTREADY){msg('Cargando el reproductor…','sphint');ytLoad();YTPEND=true;return}
+  const go=v=>{const off=ytOff();YTSTART=off;YTWAIT=true;whenAudible(()=>{const d=YTP.getVideoData&&YTP.getVideoData();return d&&d.video_id===v?YTP.getCurrentTime():null},off);if(YTCUED===v){YTP.seekTo(off,true);YTP.playVideo()}else YTP.loadVideoById({videoId:v,startSeconds:off});YTCUED=v;SP.started=true;SP.paused=false;render();msg('Cargando…','sphint')};
   if(YTC[k])return go(YTC[k]);
   msg('Buscando la canción…','sphint');ytId(c).then(v=>v?go(v):dzPlay(c))}
 function ytPause(){if(CUR==='dz'){if(DZA)DZA.pause()}else if(YTP&&YTREADY)YTP.pauseVideo();SP.paused=true;render()}
