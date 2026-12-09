@@ -44,20 +44,18 @@ En la línea del tiempo, el color de cada carta indica su década y los cuadradi
 
 ## Música
 
-**Sin Premium:** el botón abre la canción en Spotify y la pone otro jugador (el DJ), sin enseñar la pantalla.
+Hay dos formas de que suene, se elige en el panel de Música:
 
-**Con Premium:** pulsa **Conectar Spotify** en el menú. La canción suena en tu Spotify (móvil, altavoz o tele) sin salir del juego, puede empezar hacia el segundo 40, se puede pausar y seguir, y se para al revelar el año o al acabar el temporizador.
+- **YouTube** (por defecto): no hace falta cuenta y no hay límite de jugadores. El juego busca cada canción en YouTube a partir de su enlace de Spotify (con song.link) y la reproduce escondida en el propio aparato. Los vídeos encontrados se guardan en Firebase para no buscarlos dos veces.
+- **Spotify**: suena en tu app de Spotify. Hace falta Premium y que la cuenta esté en la lista de usuarios de la app de desarrollador (máximo 5), o crear tu propia app.
 
-El juego viene configurado con mi app de Spotify, que en modo desarrollo solo admite 5 cuentas autorizadas. Para usar tu propia app:
+## Años
 
-1. Entra en [developer.spotify.com/dashboard](https://developer.spotify.com/dashboard) y pulsa **Create app**.
-2. En **Redirect URIs** pon `https://jsp09.github.io/temazos/`.
-3. Marca **Web API** y guarda.
-4. Copia el **Client ID** y pégalo en el juego, en "Usar mi propia app de Spotify".
+Al sacar cada carta, el juego consulta en MusicBrainz el año de primera publicación. Si no coincide, al revelar pregunta cuál es el bueno. Las correcciones (también las de "Este año está mal") se guardan en Firebase y sirven para todos los jugadores.
 
 ## Barajas
 
-Trae varias barajas ya cargadas y se pueden mezclar. Para añadir una playlist propia, expórtala como CSV en [exportify.net](https://exportify.net) e impórtala desde el menú. Los años vienen de Spotify y a veces corresponden a una remasterización; se pueden corregir durante la partida.
+Trae siete barajas (De todo un poco, En español, Reggaetón y urbano, Rock, Clásicos, Fiesta e Internacional de ahora) y se pueden mezclar. Para añadir una playlist propia, expórtala como CSV en [exportify.net](https://exportify.net) e impórtala desde el menú. Los años vienen de Spotify y a veces corresponden a una remasterización; se pueden corregir durante la partida.
 
 ## Instalar como app
 
@@ -67,7 +65,9 @@ En el iPhone, abre la web en Safari y pulsa **Compartir → Añadir a pantalla d
 
 | Archivo | Para qué sirve |
 | --- | --- |
-| `index.html` | El juego completo, con las barajas incluidas |
+| `index.html` | El juego |
+| `decks.json` | Las canciones de todas las barajas. Para corregir un año o añadir canciones solo se toca este archivo |
+| `sw.js` | Hace que el juego se actualice solo y funcione sin conexión (salvo la música) |
 | `manifest.webmanifest` | Nombre e icono al instalarlo en la pantalla de inicio |
 | `icon-180.png`, `icon-512.png` | Iconos de la app |
 
